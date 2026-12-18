@@ -90,6 +90,9 @@ static func create(parent: Node, alley_id: String, env: Environment,
 	t._spawn_lights(art)
 	t._environment(env)
 	t._unshade_sky(art)
+	t._soften_glare(art)
+	if profile == GraphicsProfile.WEB:
+		t._web_polish(env, art)
 	return t
 
 
@@ -125,6 +128,7 @@ func set_pin_style(s: String) -> void:
 			mm.set_instance_transform(k, xforms[k])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "StyledSetPins%d" % v
+		mmi.layers |= LaneMirror.MIRROR_LAYER
 		mmi.multimesh = mm
 		add_child(mmi)
 
@@ -161,6 +165,59 @@ func _unshade_sky(art: Node) -> void:
 			m.disable_receive_shadows = true
 			mi.set_surface_override_material(i, m)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The lantern glass was bright enough to bloom into a white blob beside the
+## player. A lamp should read as amber glass with a flame in it.
+const LANTERNS := ["BWL_LanternGlass", "BWL_ReturnLanterns"]
+const LANTERN_GLOW := Color(1.0, 0.50, 0.16)
+
+
+func _soften_glare(art: Node) -> void:
+	for mi: MeshInstance3D in art.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m == null:
+				continue
+			var soft := m.duplicate() as StandardMaterial3D
+			if LANTERNS.has(String(mi.name)):
+				soft.albedo_color = Color(0.45, 0.20, 0.06)
+				soft.emission = LANTERN_GLOW
+				soft.emission_energy_multiplier = 1.15
+			elif m.resource_name == "BWL_MaskMat":
+				soft.emission_energy_multiplier = 1.35
+			else:
+				continue
+			mi.set_surface_override_material(i, soft)
+
+
+## What the web renderer needs in place of SSR, SSIL and volumetric fog:
+##   * LaneMirror, so the oiled lanes show the windows, the lit arches, the pins
+##     and the ball;
+##   * a thin depth haze, which separates the columns from the far wall;
+##   * two broad fills, so the panelling is dark wood instead of black.
+func _web_polish(env: Environment, art: Node) -> void:
+	LaneMirror.create(self, art)
+
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = env.volumetric_fog_albedo * Color(0.16, 0.14, 0.22)
+	env.fog_light_energy = 1.0
+	env.fog_density = 0.012
+	env.fog_sky_affect = 0.0
+
+	for spec in [[Vector3(0.0, 3.6, 5.5), 1.7, 11.0], [Vector3(0.0, 4.6, -9.0), 1.2, 11.0]]:
+		var fill := OmniLight3D.new()
+		fill.name = "HallFill"
+		fill.position = spec[0]
+		fill.light_color = env.ambient_light_color.lerp(light_config("Chandelier")[1], 0.55)
+		fill.light_energy = spec[1]
+		fill.omni_range = spec[2]
+		fill.omni_attenuation = 0.8
+		fill.light_specular = 0.0
+		add_child(fill)
 
 
 func _spawn_lights(art: Node) -> void:

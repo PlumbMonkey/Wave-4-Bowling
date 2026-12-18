@@ -10,6 +10,12 @@ var pocketed := false
 const BASE_ROLLING_RESISTANCE := 0.34
 const SPEED_ROLLING_RESISTANCE := 0.10
 const LOW_SPEED_SPIN_DRAG := 2.8
+## A rail returns most of the speed it takes, so the change in velocity is about
+## 1.78 times the speed the ball carried INTO the rail. This turns it back.
+const RAIL_CHANGE_TO_SPEED := 0.56
+
+var _flight := Vector3.ZERO              ## velocity on the step before this one
+var _entry := Vector3.ZERO
 
 
 func configure(ball_number: int) -> void:
@@ -27,6 +33,8 @@ func configure(ball_number: int) -> void:
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	_flight = _entry
+	_entry = state.linear_velocity
 	if pocketed or state.get_contact_count() == 0:
 		return
 	var velocity := state.linear_velocity
@@ -60,4 +68,7 @@ func _on_body_entered(other: Node) -> void:
 		speed = (linear_velocity - other.linear_velocity).length()
 		emit_signal("impact", global_position, speed, false)
 	elif "Cushion" in other.name:
-		emit_signal("impact", global_position, speed, true)
+		# How hard it met the rail, not how fast it is going: a ball sliding along
+		# the cushion barely brushes it.
+		var change := maxf((linear_velocity - _flight).length(), (linear_velocity - _entry).length())
+		emit_signal("impact", global_position, minf(change * RAIL_CHANGE_TO_SPEED, speed * 1.4), true)

@@ -69,13 +69,14 @@ falls back to plain boxes.
 
 **The Skull ball** uses a CC0 skull by CDmir (OpenGameArt; `blender/assets_src/skull_cc0`, licence file there).
 
-**Authentic pin sounds** (Settings > PIN SOUNDS > AUTHENTIC): Gregg's CC0 Freesound recordings in `audio_src/`,
+**Recorded pin sounds** (the default since 2026-12-18; also Settings > PIN SOUNDS > AUTHENTIC): Gregg's CC0 Freesound recordings in `audio_src/`,
 cut by `tools/cut_recordings.py` into `audio/rec_crash_*` (a whole full-rack strike), single hits for every
 contact (`rec_ball_pin_*`, `rec_pin_pin_*`, `rec_pin_lane_*`, `rec_pin_kick_*`, mined from the pinsetter
 recording's clacks) and `audio/rec_pinsetter_*`. The pinsetter cycle runs at `Pinsetter.PACE` (1.25x).
-AUTO = deep synth, original synth for bone pins; DEEP / ORIGINAL force one.
+AUTO = these recordings (five strike takes, never the same one twice running), original synth for bone pins;
+SYNTH DEEP (the earlier default) / SYNTH ORIGINAL force one.
 
-**Pin sounds:** the default pin contacts have a heavier low end; the bone set keeps the original lighter
+**Synth pin sounds:** the deep pin contacts have a heavier low end; the bone set keeps the original lighter
 sounds (`audio/bone_*.wav`). `python tools/make_sounds.py --pins` regenerates only the default pin families.
 
 **Painted call-outs:** drop `strike.png`, `spare.png`, `miss.png` or `gutter.png` into `art/callouts/`
@@ -187,7 +188,9 @@ pins sound a touch higher and drier, and the choice is saved with the ball and m
 
 ## Sound
 
-All synthesised - no samples, no licences. `python tools/make_sounds.py` regenerates `audio/*.wav`
+The pins and pinsetter are CC0 recordings by default (see "Recorded pin sounds" above); everything else, and the
+alternative pin sets, is synthesised. `python tools/make_sounds.py` regenerates `audio/*.wav`; `--lane` only the
+roll, release and pit sounds, whose energy sits at 160-290 Hz so a laptop can play them
 (22 files) with numpy/scipy: shaped noise plus pin resonance modes for the clatter, additive organ and
 bell partials through a synthetic hall for the stingers, perfectly-looping roll / gutter / ambience beds.
 
@@ -212,6 +215,9 @@ bell partials through a synthetic hall for the stingers, perfectly-looping roll 
 
 Listen: `builds/bowling/clips/phantom_bowling_sound.mp4` (40 s of autoplay, recorded with Godot's
 movie maker: room ≈ −30 dB, rolls ≈ −14 dB, pin hits up to −10 dB, peak −0.6 dBFS).
+
+**Lane reflections (web):** `scripts/lane_mirror.gd` draws the hall a second time from under the lanes and lays it
+over the boards. The web renderer has no screen-space reflections, and a ReflectionProbe did not show up on them.
 
 ## Phase status
 

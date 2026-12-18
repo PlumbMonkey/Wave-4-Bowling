@@ -13,6 +13,7 @@ The current vertical slice combines deterministic gameplay geometry with Blender
 - an eight-second transform ring buffer with manual and automatic slow-motion replays;
 - pocket-focused cinematic replay cameras with isolated, exact live-state restoration;
 - pooled, velocity-scaled resin and cushion impact audio;
+- a panelled billiard room (`scripts/manor_room.gd`; textures from `tools/make_room_textures.py`);
 - continuous cloth-roll sound driven by the combined speed and position of moving balls;
 - gothic hall reverb plus a muffled replay mix and spectral bass rumble;
 - strike, collision, and pocket controller vibration;
@@ -114,7 +115,7 @@ The supplied concept images are preserved under `docs/reference/`. They are visu
 1. Conduct controller playtesting and tune spin decay, cushion transfer, table friction, and shot strength.
 2. Replace the remaining procedural manor room with a modular Blender environment and optimized lighting.
 3. Add multi-rail/combinations only after one-cushion bank accuracy is playtested.
-4. Replace the procedural audio sources with recorded production resin, rubber, cloth, and ambience layers.
+4. Replace the synthesised audio (`tools/make_sounds.py`) with recorded production resin, rubber, cloth, and ambience layers.
 5. Add accessibility settings, save data, export presets, and optional GIF highlights.
 
 See `THIRD_PARTY.md` for open-source evaluation and license boundaries.

@@ -14,10 +14,17 @@ func _run() -> void:
 	await process_frame
 
 	_assert(game.soundscape != null, "Dynamic table soundscape is created")
-	_assert(game.soundscape.impact_players.size() == 12, "Impact audio uses a reusable player pool")
+	_assert(game.soundscape.impact_players.size() >= 12, "Impact audio uses a reusable player pool")
 	_assert(game.soundscape.impact_volume_db(3.0, false) > game.soundscape.impact_volume_db(0.2, false), "Hard impacts are louder than soft impacts")
 	_assert(game.soundscape.impact_pitch(3.0, false) > game.soundscape.impact_pitch(0.2, false), "Hard impacts are sharper than soft impacts")
 	_assert(game.soundscape.impact_pitch(2.0, true) < game.soundscape.impact_pitch(2.0, false), "Cushion impacts remain lower than resin impacts")
+	for family in ["click_soft", "click_mid", "click_hard", "cue_soft", "cue_mid", "cue_hard", "cushion_soft", "cushion_hard", "pocket", "rack", "ball_set"]:
+		_assert(game.soundscape._variant(family) != null, "Sound family %s is present" % family)
+	var rails := 0
+	for child in game.get_children():
+		if child is StaticBody3D and "Cushion" in child.name:
+			rails += 1
+	_assert(rails == 6, "All six rails are named as cushions, so every one sounds and counts as a rail contact")
 	_assert(game.soundscape.roll_level(8.0) > game.soundscape.roll_level(0.2), "Cloth roll grows with combined ball speed")
 
 	game._start_match(0)

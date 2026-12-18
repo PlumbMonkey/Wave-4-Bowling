@@ -5,8 +5,9 @@ extends RefCounted
 ##   DESKTOP - Forward+: MSAA 4x, SSR on the lanes, SSAO + SSIL, volumetric fog,
 ##             every candle is a light, shadows on the chandeliers and pin spots.
 ##   WEB     - Compatibility (WebGL 2): MSAA 2x, glow only, no screen-space
-##             effects or fog, candles glow by emission alone, one shadowed
-##             light (your lane's pin spot), brighter ambient to make up for it.
+##             effects, candles glow by emission alone, one shadowed light (your
+##             lane's pin spot). A mirrored view for the lanes, a thin haze and
+##             two fills stand in for the rest (AlleyTheme._web_polish).
 ##
 ## Picked automatically (web export or the Compatibility renderer means WEB),
 ## or forced with  -- --profile=web / --profile=desktop.
@@ -60,5 +61,5 @@ static func apply(p: int, env: Environment, viewport: Viewport) -> void:
 	env.ssil_enabled = false
 	env.sdfgi_enabled = false
 	env.volumetric_fog_enabled = false
-	env.ambient_light_energy *= 1.8
+	env.ambient_light_energy *= 2.6
 	env.glow_enabled = true

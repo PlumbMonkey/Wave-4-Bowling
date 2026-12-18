@@ -25,7 +25,7 @@ const SETTLE_TIMEOUT := 5.0
 const RESULT_HOLD := 2.6         ## how long the replay offer stays up
 const MIN_DRAW := 0.06           ## pull back at least this far before releasing
 const MOUSE_DRAW_PX := 380.0     ## mouse travel for a full draw
-const HINT_AIM := "Aim R-stick / J L / mouse   Pull back L-stick / S / mouse → release RT / click / Space   " + \
+const HINT_AIM := "Aim R-stick / J L / mouse   Pull back L-stick / S / mouse, release RT / click / Space   " + \
 	"Place L-stick / D-pad / A D   Spin LB RB / Q E   Ball Y / B   Pins D-pad up / P   Alley D-pad down / V   Pause Start / Esc"
 
 var alley: Alley
@@ -652,8 +652,10 @@ func _update_camera(delta: float) -> void:
 		State.TITLE:
 			# a slow drift down the aisle behind the title menu
 			var tt := Time.get_ticks_msec() * 0.001
-			pos = Vector3(1.1 + sin(tt * 0.07) * 1.0, 1.9 + sin(tt * 0.11) * 0.15, 3.6)
-			look = Vector3(0.8 + sin(tt * 0.05) * 0.8, 0.9, -18.0)
+			# in front of the ball-return stand, which used to fill the screen as
+			# the camera crossed it; aimed left so the lanes sit beside the menu
+			pos = Vector3(-0.5 + sin(tt * 0.07) * 0.9, 1.75 + sin(tt * 0.11) * 0.15, -1.0)
+			look = Vector3(-2.6 + sin(tt * 0.05) * 0.6, 1.1, -18.0)
 			rate = 1.2
 		State.AIM:
 			var t := _aim_cam()
@@ -792,7 +794,7 @@ const PIN_SOUND_MODES := ["auto", "deep", "original", "recorded"]
 
 func pin_sounds_label() -> String:
 	var m := String(BowlingSettings.load_all().pin_sounds)
-	return {"auto": "AUTO (synth)", "deep": "SYNTH DEEP", "original": "SYNTH ORIGINAL",
+	return {"auto": "AUTO", "deep": "SYNTH DEEP", "original": "SYNTH ORIGINAL",
 		"recorded": "AUTHENTIC"}.get(m, m.to_upper())
 
 
@@ -844,10 +846,10 @@ func _apply_pins(announce: bool) -> void:
 	pin_style = BowlingPin.style
 	if theme:
 		theme.set_pin_style(pin_style)
-	# pin sounds (Settings): auto = the bone set keeps the original, lighter sounds
-	# and the others get the deep set; or force one; or the recorded strike
+	# pin sounds (Settings): auto = real recordings, except that the bone set keeps
+	# its own lighter sounds; or force one of the sets
 	var mode := String(BowlingSettings.load_all().pin_sounds)
-	audio.recorded = mode == "recorded"
+	audio.recorded = mode == "recorded" or (mode == "auto" and pin_style != "bone")
 	if audio.recorded:
 		audio.sound_set = "rec_"
 	else:
@@ -861,11 +863,13 @@ func _apply_pins(announce: bool) -> void:
 
 func _apply_ball() -> void:
 	var n := ball.set_skin(ball_kinds[ball_index])
-	var where := "   ·   PINS  %s" % BowlingPin.STYLES[pin_style].name
+	if profile == GraphicsProfile.WEB:            # the lanes reflect the ball and the rack
+		LaneMirror.show_in_mirror(ball)
+		for pin in setter.pins:
+			LaneMirror.show_in_mirror(pin)
+	var where := "   ·   %s pins" % BowlingPin.STYLES[pin_style].name
 	hud.set_bowler("%s  UP" % String(players[cur_player].name) if players.size() > 1 else "")
 	where += ("   ·   " + theme.display_name()) if theme else ""
-	if profile == GraphicsProfile.WEB:
-		where += "   ·   web"
 	hud.set_ball("BALL  %s%s" % [n, where])
 
 

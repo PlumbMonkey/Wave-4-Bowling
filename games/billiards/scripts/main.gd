@@ -8,6 +8,7 @@ const BilliardsAIClass = preload("res://scripts/ai_opponent.gd")
 const CueControllerClass = preload("res://scripts/cue_controller.gd")
 const TrajectoryGuideClass = preload("res://scripts/trajectory_guide.gd")
 const ManorAudioClass = preload("res://scripts/manor_audio.gd")
+const ManorRoomClass = preload("res://scripts/manor_room.gd")
 const TABLE_MODEL_PATH := "res://assets/models/spectral_billiards_table.glb"
 const CUE_MODEL_PATH := "res://assets/models/spectral_billiards_cue.glb"
 
@@ -29,6 +30,8 @@ var rules := EightBallRulesClass.new()
 var computer := BilliardsAIClass.new()
 var cue_controls := CueControllerClass.new()
 var soundscape: ManorAudio
+var room: ManorRoom
+var menu_drift := 0.0
 var aim_guide: AimGuide
 var tactical_guide: AimGuide
 var trajectory_guide: TrajectoryGuide
@@ -94,7 +97,6 @@ var ai_tactic_label: Label
 func _ready() -> void:
 	_load_settings()
 	_ensure_input_map()
-	_build_world()
 	_build_room()
 	_build_table()
 	_build_balls()
@@ -128,6 +130,21 @@ func _physics_process(delta: float) -> void:
 		_update_camera_controls(delta)
 		_update_rolling()
 	_update_camera(delta)
+
+
+func _process(delta: float) -> void:
+	if state == GameState.MENU:
+		menu_drift += delta
+		_place_menu_camera()
+	if room != null and camera != null:
+		room.frame_for(camera)
+
+
+## A slow look across the table, with the table left of the menu panel.
+func _place_menu_camera() -> void:
+	var sway := sin(menu_drift * 0.11)
+	camera.global_position = Vector3(-6.3 + sway * 0.5, 3.15 + sin(menu_drift * 0.07) * 0.15, 5.6 + sway * 0.4)
+	camera.look_at(Vector3(1.9, 1.35, -0.9), Vector3.UP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -397,6 +414,8 @@ func _strike_direction(direction: Vector3, power: float) -> void:
 	var impulse := direction * lerpf(0.34, MAX_SHOT_IMPULSE, power)
 	cue_ball.apply_central_impulse(impulse)
 	cue_ball.apply_torque_impulse(cue_controls.torque_for_shot(direction, power))
+	if soundscape != null:
+		soundscape.play_cue_strike(cue_ball.global_position - direction * BALL_RADIUS, power)
 	_pulse_controller(0.16 + power * 0.2, 0.12 + power * 0.32, 0.08 + power * 0.08)
 	charge = 0.0
 	aim_guide.visible = false
@@ -531,6 +550,8 @@ func _confirm_ball_in_hand() -> void:
 		return
 	rules.ball_in_hand = false
 	cue_ball.freeze = false
+	if soundscape != null:
+		soundscape.play_ball_set(cue_ball.global_position)
 	placement_velocity = Vector3.ZERO
 	state = GameState.AIMING
 	cue_controls.reset()
@@ -735,6 +756,8 @@ func _on_pocket_body_entered(body: Node, pocket_position: Vector3) -> void:
 	var ball := body as SpectralBall
 	if ball.pocketed:
 		return
+	if soundscape != null:
+		soundscape.play_pocket(pocket_position, ball.linear_velocity.length())
 	ball.pocketed = true
 	ball.linear_velocity = Vector3.ZERO
 	ball.angular_velocity = Vector3.ZERO
@@ -783,73 +806,25 @@ func _reset_rack() -> void:
 	_update_spin_reticle()
 	_update_called_pocket_display()
 	_begin_ball_in_hand(true)
+	if soundscape != null:
+		soundscape.play_rack(Vector3(1.9, BALL_Y, 0.0))
 	_update_ui("Opening break — place the cue ball behind the head string")
 
 
-func _build_world() -> void:
-	var world_environment := WorldEnvironment.new()
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("071015")
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("29404a")
-	environment.ambient_light_energy = 0.24
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.14
-	environment.adjustment_saturation = 0.9
-	world_environment.environment = environment
-	add_child(world_environment)
-
-	var moon := DirectionalLight3D.new()
-	moon.light_color = Color("9bbce8")
-	moon.light_energy = 0.55
-	moon.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
-	moon.shadow_enabled = true
-	add_child(moon)
-
-
+## Scenery and light are ManorRoom's. Only the colliders that catch a ball which
+## leaves the table are made here.
 func _build_room() -> void:
-	var wood := _material(Color("1b0c0a"), 0.42, 0.08)
-	var black_wood := _material(Color("090607"), 0.5, 0.0)
-	var brass := _material(Color("8d5b22"), 0.24, 0.78)
-	var burgundy := _material(Color("390711"), 0.86, 0.0)
-	_create_static_box("Parquet", Vector3(15.0, 0.24, 11.0), Vector3(0.0, -0.12, 0.0), wood, 2)
-	_create_static_box("BackWall", Vector3(15.0, 7.5, 0.25), Vector3(0.0, 3.5, -5.3), black_wood, 2)
-	_create_static_box("LeftWall", Vector3(0.25, 7.5, 11.0), Vector3(-7.3, 3.5, 0.0), black_wood, 2)
-	_create_static_box("RightWall", Vector3(0.25, 7.5, 11.0), Vector3(7.3, 3.5, 0.0), black_wood, 2)
-
-	for side in [-1.0, 1.0]:
-		for index in 3:
-			var curtain := MeshInstance3D.new()
-			var mesh := CylinderMesh.new()
-			mesh.top_radius = 0.16
-			mesh.bottom_radius = 0.34
-			mesh.height = 5.4
-			mesh.radial_segments = 16
-			curtain.mesh = mesh
-			curtain.material_override = burgundy
-			curtain.position = Vector3(side * (5.8 + index * 0.32), 3.0, -4.95)
-			add_child(curtain)
-
-	for x in [-3.0, 0.0, 3.0]:
-		var lamp := OmniLight3D.new()
-		lamp.light_color = Color("ffad62")
-		lamp.light_energy = 3.4
-		lamp.omni_range = 6.0
-		lamp.shadow_enabled = true
-		lamp.position = Vector3(x, 4.4, 0.0)
-		add_child(lamp)
-		_create_mesh_box(Vector3(0.07, 0.85, 0.07), lamp.position + Vector3(0.0, 0.5, 0.0), brass)
-
-	for x in [-5.8, 5.8]:
-		for z in [-3.8, 3.8]:
-			var sconce := OmniLight3D.new()
-			sconce.light_color = Color("ff7e3b")
-			sconce.light_energy = 1.5
-			sconce.omni_range = 4.0
-			sconce.position = Vector3(x, 2.8, z)
-			add_child(sconce)
+	var unseen := _material(Color.BLACK, 1.0, 0.0)
+	var half_x := ManorRoomClass.HALF_X
+	var depth := ManorRoomClass.FRONT_Z - ManorRoomClass.BACK_Z
+	var middle := (ManorRoomClass.FRONT_Z + ManorRoomClass.BACK_Z) * 0.5
+	_create_static_box("Parquet", Vector3(half_x * 2.0, 0.24, depth), Vector3(0.0, -0.12, middle), unseen, 2, false)
+	_create_static_box("BackWall", Vector3(half_x * 2.0, 7.5, 0.25), Vector3(0.0, 3.5, ManorRoomClass.BACK_Z - 0.125), unseen, 2, false)
+	_create_static_box("FrontWall", Vector3(half_x * 2.0, 7.5, 0.25), Vector3(0.0, 3.5, ManorRoomClass.FRONT_Z + 0.125), unseen, 2, false)
+	_create_static_box("LeftWall", Vector3(0.25, 7.5, depth), Vector3(-half_x - 0.125, 3.5, middle), unseen, 2, false)
+	_create_static_box("RightWall", Vector3(0.25, 7.5, depth), Vector3(half_x + 0.125, 3.5, middle), unseen, 2, false)
+	room = ManorRoomClass.new() as ManorRoom
+	add_child(room)
 
 
 func _build_table() -> void:
@@ -1005,13 +980,10 @@ func _create_ball(number: int, spawn_position: Vector3, color: Color) -> Spectra
 	sphere.rings = 24
 	mesh_instance.mesh = sphere
 	var shell_color := Color("eee2c6") if number >= 9 else color
-	var material := _material(shell_color, 0.12, 0.26)
-	material.clearcoat_enabled = true
-	material.clearcoat = 0.9
-	material.clearcoat_roughness = 0.08
-	material.emission_enabled = number != 0
-	material.emission = shell_color * 0.2
-	material.emission_energy_multiplier = 0.34
+	# Polished phenolic: a dielectric, so its colour comes from the lamp and its
+	# shine from the room's reflection. It should not glow.
+	var material := _material(shell_color, 0.07, 0.0)
+	material.metallic_specular = 0.62
 	mesh_instance.material_override = material
 	ball.add_child(mesh_instance)
 	if number >= 9:
@@ -1055,7 +1027,18 @@ func _build_ball_number_marking(ball: SpectralBall, number: int) -> void:
 	artwork.add_child(background)
 	var number_label := Label.new()
 	number_label.name = "SurfaceNumber"
-	number_label.text = "☾" if number == 0 else str(number)
+	number_label.text = "" if number == 0 else str(number)
+	if number == 0:
+		# a crescent: the symbol is not in the built-in font, and a browser has no other
+		for disc in [[Vector2(40, 36), 56.0, Color("171013")], [Vector2(56, 30), 52.0, background.color]]:
+			var moon := Panel.new()
+			var round_box := StyleBoxFlat.new()
+			round_box.bg_color = disc[2]
+			round_box.set_corner_radius_all(28)
+			moon.add_theme_stylebox_override("panel", round_box)
+			moon.position = disc[0]
+			moon.size = Vector2(disc[1], disc[1])
+			artwork.add_child(moon)
 	number_label.position = Vector2.ZERO
 	number_label.size = Vector2(128.0, 128.0)
 	number_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1072,8 +1055,8 @@ func _build_ball_number_marking(ball: SpectralBall, number: int) -> void:
 	medallion.mesh = _create_number_cap_mesh()
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = artwork.get_texture()
-	material.roughness = 0.18
-	material.metallic = 0.06
+	material.roughness = 0.07
+	material.metallic_specular = 0.62
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	medallion.material_override = material
 	medallion.rotation.z = PI * 0.5
@@ -1151,10 +1134,8 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = stripe_color.rgb;
-	METALLIC = 0.22;
-	ROUGHNESS = 0.12;
-	SPECULAR = 0.8;
-	EMISSION = stripe_color.rgb * 0.12;
+	ROUGHNESS = 0.07;
+	SPECULAR = 0.62;
 }
 """
 	var material := ShaderMaterial.new()
@@ -1262,12 +1243,17 @@ func _build_ui() -> void:
 	power_bar = ProgressBar.new()
 	power_bar.custom_minimum_size = Vector2(280.0, 12.0)
 	power_bar.show_percentage = false
+	power_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	power_bar.add_theme_stylebox_override("background", _panel_style(Color(0.02, 0.02, 0.03, 0.75), 6, 1))
+	var power_fill := _panel_style(Color("c99b4a"), 6, 0)
+	power_bar.add_theme_stylebox_override("fill", power_fill)
 	layout.add_child(power_bar)
 
 	var spin_panel := PanelContainer.new()
 	spin_panel.custom_minimum_size = Vector2(104.0, 126.0)
 	spin_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	spin_panel.position = Vector2(-138.0, 28.0)
+	spin_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.022, 0.026, 0.82), 10, 1))
 	canvas.add_child(spin_panel)
 	var spin_box := Control.new()
 	spin_panel.add_child(spin_box)
@@ -1331,8 +1317,11 @@ func _build_ui() -> void:
 
 	menu_panel = PanelContainer.new()
 	menu_panel.custom_minimum_size = Vector2(460.0, 570.0)
-	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
-	menu_panel.position = Vector2(-230.0, -285.0)
+	# to the right, so the table is seen beside the menu instead of under it
+	menu_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	menu_panel.position = Vector2(-510.0, -285.0)
+	menu_panel.theme = _manor_theme()
+	menu_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.022, 0.026, 0.90), 12, 2))
 	canvas.add_child(menu_panel)
 	var menu_margin := MarginContainer.new()
 	menu_margin.add_theme_constant_override("margin_left", 34)
@@ -1412,6 +1401,8 @@ func _build_ui() -> void:
 	match_over_panel.custom_minimum_size = Vector2(440.0, 260.0)
 	match_over_panel.set_anchors_preset(Control.PRESET_CENTER)
 	match_over_panel.position = Vector2(-220.0, -130.0)
+	match_over_panel.theme = _manor_theme()
+	match_over_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.022, 0.026, 0.92), 12, 2))
 	canvas.add_child(match_over_panel)
 	var over_layout := VBoxContainer.new()
 	over_layout.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1430,6 +1421,53 @@ func _build_ui() -> void:
 	menu_button.text = "CHANGE MODE"
 	menu_button.pressed.connect(_show_mode_menu)
 	over_layout.add_child(menu_button)
+
+
+func _panel_style(color: Color, radius: int, border: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	style.set_border_width_all(border)
+	style.border_color = Color(0.62, 0.46, 0.22, 0.85)
+	if border > 1:
+		style.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
+		style.shadow_size = 18
+	return style
+
+
+## Dark lacquer and brass, to match the room.
+func _manor_theme() -> Theme:
+	var theme := Theme.new()
+	for kind in ["Button", "OptionButton"]:
+		var normal := _panel_style(Color(0.105, 0.045, 0.040, 0.95), 7, 1)
+		normal.content_margin_top = 8.0
+		normal.content_margin_bottom = 8.0
+		normal.content_margin_left = 14.0
+		normal.content_margin_right = 14.0
+		var lit := normal.duplicate() as StyleBoxFlat
+		lit.bg_color = Color(0.22, 0.075, 0.055, 0.98)
+		lit.border_color = Color("e3bd74")
+		var pressed := normal.duplicate() as StyleBoxFlat
+		pressed.bg_color = Color(0.06, 0.03, 0.03, 1.0)
+		var focus := normal.duplicate() as StyleBoxFlat
+		focus.draw_center = false
+		focus.border_color = Color("75ffe1")
+		theme.set_stylebox("normal", kind, normal)
+		theme.set_stylebox("hover", kind, lit)
+		theme.set_stylebox("pressed", kind, pressed)
+		theme.set_stylebox("focus", kind, focus)
+		theme.set_color("font_color", kind, Color("f0dfbd"))
+		theme.set_color("font_hover_color", kind, Color("fff3d8"))
+		theme.set_color("font_focus_color", kind, Color("fff3d8"))
+	theme.set_color("font_color", "Label", Color("cdbfa6"))
+	return theme
+
+
+func _tap_on_press(node: Node) -> void:
+	if node is BaseButton:
+		(node as BaseButton).pressed.connect(soundscape.play_ui)
+	for child in node.get_children():
+		_tap_on_press(child)
 
 
 func _update_ui(message: String) -> void:
@@ -1457,8 +1495,7 @@ func _show_mode_menu() -> void:
 	called_pocket_label.visible = false
 	ai_tactic_label.visible = false
 	tactical_guide.visible = false
-	camera.global_position = Vector3(0.0, 7.2, 7.4)
-	camera.look_at(Vector3(0.0, BED_Y, 0.0), Vector3.UP)
+	_place_menu_camera()
 	_update_ui("Choose a game mode")
 
 
@@ -1540,6 +1577,8 @@ func _build_audio() -> void:
 	soundscape = ManorAudioClass.new() as ManorAudio
 	add_child(soundscape)
 	soundscape.configure(master_volume)
+	_tap_on_press(menu_panel)
+	_tap_on_press(match_over_panel)
 
 
 func _on_ball_impact(hit_position: Vector3, intensity: float, cushion: bool, ball_number: int) -> void:
@@ -1586,7 +1625,9 @@ func _create_static_box(node_name: String, size: Vector3, position: Vector3, mat
 	shape.size = size
 	collision.shape = shape
 	body.add_child(collision)
-	add_child(body)
+	# Readable names, or the second "LongCushion" becomes "@StaticBody3D@7" and the
+	# ball no longer knows it has touched a rail.
+	add_child(body, true)
 	return body
 
 
@@ -1613,8 +1654,9 @@ func _tune_production_materials(node: Node) -> void:
 				var key := material.resource_name.to_lower()
 				var textured := material.albedo_texture != null
 				if "felt" in key:
-					material.albedo_color = Color("d8e7dd") if textured else Color("07382f")
-					material.roughness = 0.88
+					material.albedo_color = Color(0.95, 0.86, 1.45) if textured else Color("07382f")
+					material.roughness = 0.97
+					material.metallic_specular = 0.18
 				elif "mahogany" in key:
 					material.albedo_color = Color("d9b0a5") if textured else Color("300906")
 					material.roughness = 0.34

@@ -116,14 +116,13 @@ func _run() -> void:
 		"spin": -0.8, "jitter": 1.0}, "inputs": inputs}
 	check(game.play_remote_throw(sent), "a remote throw is accepted while aiming")
 	var rec_a: Dictionary = await game.throw_completed
-	check(game.audio.events.any(func(e): return e[1] == "crash"), "a full-rack hit plays the rack crash")
+	check(game.audio.events.any(func(e): return e[1] == "rec_crash"), "a full-rack hit plays the recorded strike")
 	var heard := {}
 	for e in game.audio.events:
 		heard[e[1]] = int(heard.get(e[1], 0)) + 1
 	print("  sounds during the throw: ", heard)
-	check(heard.has("ball_pin") and heard.has("release") and not heard.has("whoosh"),
-		"a throw sounds the ball landing and hitting pins, with no swish")
-	check(heard.has("pin_pin"), "pins clatter against each other")
+	check(heard.has("release") and not heard.has("whoosh") and not heard.has("crash"),
+		"a throw sounds the ball landing, with no swish and no synth under the recording")
 	game.new_game()
 	BowlingBall.pattern = OilPattern.house()
 	for i in 60:
@@ -248,10 +247,15 @@ func _run() -> void:
 	game.pin_style = "bone"
 	game._apply_pins(false)
 	check(game.audio.sound_set == "bone_" and game.audio._streams["bone_pin_pin"].size() == 8,
-		"bone pins play the original pin sounds; the others the deep set")
+		"bone pins play their own lighter sounds")
 	game.pin_style = "classic"
 	game._apply_pins(false)
-	check(game.audio.sound_set == "", "classic pins play the deep set")
+	check(game.audio.recorded and game.audio.sound_set == "rec_", "classic pins play the real recordings")
+	BowlingSettings.save_value("pin_sounds", "deep")
+	game._apply_pins(false)
+	check(not game.audio.recorded and game.audio.sound_set == "", "...and the deep synth set is still there to choose")
+	BowlingSettings.save_value("pin_sounds", "auto")
+	game._apply_pins(false)
 
 	print("== computer bowler")
 	BowlingBall.pattern = OilPattern.house()
@@ -286,8 +290,8 @@ func _run() -> void:
 	# the recorded set: a real strike into a full rack, the synth standing aside
 	BowlingSettings.save_value("pin_sounds", "recorded")
 	game._apply_pins(false)
-	check(game.audio.recorded and game.audio._streams["rec_crash"].size() == 2
-		and game.audio._streams["rec_pinsetter"].size() == 3, "the recorded set loads (2 strikes, 3 pinsetter cycles)")
+	check(game.audio.recorded and game.audio._streams["rec_crash"].size() == 5
+		and game.audio._streams["rec_pinsetter"].size() == 3, "the recorded set loads (5 strikes, 3 pinsetter cycles)")
 	game.new_game()
 	for i in 60:
 		await physics_frame

@@ -13,7 +13,8 @@ extends Node
 ## replay can play them back in slow motion (pitched down) in step with the
 ## pictures - the frozen bodies of a replay make no contacts of their own.
 ##
-## Sounds come from tools/make_sounds.py (synthesised, no samples).
+## Pin sounds are real recordings by default (tools/cut_recordings.py); the
+## ball, the stingers and the other pin sets come from tools/make_sounds.py.
 
 const DIR := "res://audio/"
 ## stingers play on their own bus, so the settings menu can turn them down
@@ -31,7 +32,7 @@ var pin_pitch := 1.0
 ## original, lighter set (kept for the bone pins).
 var sound_set := ""
 const PIN_FAMILIES := ["ball_pin", "pin_pin", "pin_lane", "pin_kick", "pin_pit", "crash"]
-## The authentic set (Settings > Pin sounds > Authentic): real recordings for
+## The authentic set (the default for maple pins): real recordings for
 ## every contact - ball on pin, pin on pin, on the deck, on the kickbacks - a
 ## whole recorded strike when the ball meets a full rack (the single hits stand
 ## aside while it plays), and a real pinsetter between balls.
@@ -54,6 +55,7 @@ var _recording := false
 var _rec_t := 0.0
 var _replay_from := 0.0
 var _last_pair := {}
+var _last_pick := {}
 var _sfx_bus := 0
 var _pit_done := false
 var _pins: Array = []
@@ -74,7 +76,7 @@ func setup(b: BowlingBall, pins: Array) -> void:
 	_load("crash", _variants("crash", 3))
 	for fam in PIN_FAMILIES:
 		_load("bone_" + fam, _variants("bone_" + fam, _streams[fam].size()))
-	_load("rec_crash", _variants("rec_crash", 2))
+	_load("rec_crash", _variants("rec_crash", 5))
 	# single hits cut from the same recordings (tools/cut_recordings.py)
 	for fam in [["ball_pin", 3], ["pin_pin", 8], ["pin_lane", 6], ["pin_kick", 4]]:
 		_load("rec_" + fam[0], _variants("rec_" + fam[0], fam[1]))
@@ -196,6 +198,10 @@ func _player3d(stream: AudioStream = null) -> AudioStreamPlayer3D:
 func play(key: String, pos = null, volume_db := 0.0, pitch := 1.0) -> void:
 	if recorded and _hush > 0.0 and PIN_FAMILIES.has(key):
 		return                                   # the recorded strike is carrying the sound
+	# "crash" is synth padding for the synth sets. Its recorded counterpart is a
+	# whole ten-pin strike, which only belongs to a full rack (_on_ball_contact).
+	if sound_set == "rec_" and key == "crash":
+		return
 	if recorded and key == "pinsetter" and not _streams.get("rec_pinsetter", []).is_empty():
 		key = "rec_pinsetter"
 	if sound_set != "" and PIN_FAMILIES.has(key) and not _streams.get(sound_set + key, []).is_empty():
@@ -203,7 +209,11 @@ func play(key: String, pos = null, volume_db := 0.0, pitch := 1.0) -> void:
 	var list: Array = _streams.get(key, [])
 	if list.is_empty() or muted:
 		return
-	var stream: AudioStream = list[randi() % list.size()]
+	var pick := randi() % list.size()
+	if list.size() > 1 and pick == int(_last_pick.get(key, -1)):
+		pick = (pick + 1) % list.size()          # never the same take twice running
+	_last_pick[key] = pick
+	var stream: AudioStream = list[pick]
 	if _recording:
 		events.append([_rec_t, key, pos, volume_db, pitch])
 	if pos == null:

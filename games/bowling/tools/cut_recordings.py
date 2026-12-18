@@ -1,6 +1,8 @@
 """Cut the real recordings in audio_src/ into the game's "recorded" pin-sound set.
 
     audio_src/ball roll and strike.mp3  -> audio/rec_crash_1.wav, rec_crash_2.wav
+                                        -> audio/rec_crash_3..5.wav (the same two racks,
+                                           re-pitched, with different pins going late)
     audio_src/pin setter.wav            -> audio/rec_pinsetter_1..3.wav
     both                                -> single hits: rec_ball_pin_*, rec_pin_pin_*,
                                            rec_pin_kick_*, rec_pin_lane_* (the Authentic set)
@@ -133,7 +135,31 @@ def hits():
         save("rec_ball_pin_%d" % (i + 1), _resample(hit, rate), 0.12)
 
 
+def more_strikes():
+    """Two recorded racks wear thin over a game. Three more are made from them:
+    shifted a few percent, then the recorded single clacks laid over the tail, so
+    each has its own pattern of late pins. Every sound in them is a recording."""
+    rng = np.random.default_rng(300)
+
+    def wav(name):
+        return wavfile.read(os.path.join(OUT, name + ".wav"))[1].astype(np.float64) / 32768.0
+    for i, (base, rate) in enumerate(((1, 0.955), (1, 1.05), (2, 0.93))):
+        x = _resample(wav("rec_crash_%d" % base), rate)
+        x = np.concatenate([x, np.zeros(max(0, int(1.7 * SR) - len(x)))])
+        for _ in range(rng.integers(5, 9)):
+            t = 0.10 + rng.exponential(0.30)
+            kind = rng.choice(["rec_pin_pin_%d" % rng.integers(1, 9), "rec_pin_kick_%d" % rng.integers(1, 5),
+                               "rec_pin_lane_%d" % rng.integers(1, 7)], p=[0.5, 0.2, 0.3])
+            hit = _resample(wav(kind), rng.uniform(0.92, 1.08)) * rng.uniform(0.18, 0.5) * np.exp(-t / 0.7)
+            at = int(t * SR)
+            m = min(len(hit), len(x) - at)
+            if m > 0:
+                x[at:at + m] += hit[:m]
+        save("rec_crash_%d" % (i + 3), x, 0.4)
+
+
 if __name__ == "__main__":
     strike()
     pinsetter()
     hits()
+    more_strikes()

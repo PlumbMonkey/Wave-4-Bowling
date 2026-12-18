@@ -127,7 +127,7 @@ func _build_title() -> void:
 	col.add_child(_gap(24))
 	_best = _label("", 26, ECTO)
 	col.add_child(_best)
-	var hint := _label("A / Enter  select      ◀ ▶  change      B / Esc  back", 18, Color(INK, 0.6))
+	var hint := _label("A / Enter  select      ‹ ›  change      B / Esc  back", 18, Color(INK, 0.6))
 	hint.position = Vector2(120, 1020)
 	s.add_child(hint)
 
@@ -246,7 +246,7 @@ func _build_bowlers() -> void:
 	var s := _screen("bowlers", Color(0.01, 0.0, 0.03, 0.82))
 	var col := _column(s, Vector2(420, 170))
 	col.add_child(_label("BOWLERS", 64, ECTO))
-	col.add_child(_label("Type a name (keyboard), pick a ball with ◀ ▶", 22, Color(INK, 0.6)))
+	col.add_child(_label("Type a name (keyboard), pick a ball with ‹ ›", 22, Color(INK, 0.6)))
 	col.add_child(_gap(10))
 	for i in 4:
 		var row := HBoxContainer.new()
@@ -361,7 +361,8 @@ func _option(parent: Container, title: String, value: Callable, step: Callable, 
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(w, 58)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var redraw := func(): b.text = "%s      ◀  %s  ▶" % [title, str(value.call())]
+	# ‹ › are in the built-in font; ◀ ▶ are not, and a browser has no fallback for them
+	var redraw := func(): b.text = "%s      ‹  %s  ›" % [title, str(value.call())]
 	redraw.call()
 	_refresh.append(redraw)
 	b.pressed.connect(func(): _click(); step.call(1); redraw.call())

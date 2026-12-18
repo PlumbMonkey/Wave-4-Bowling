@@ -1,6 +1,8 @@
 """Synthesise every Phantom Bowling sound into ../audio/*.wav.
 
-    python tools/make_sounds.py
+    python tools/make_sounds.py            everything
+    python tools/make_sounds.py --pins     only the synthesised pin contacts
+    python tools/make_sounds.py --lane     only the ball: roll, release, pit
 
 No samples, no licences: rumble and clatter are shaped noise plus modal
 resonances (a pin rings at a handful of frequencies), the stingers are additive
@@ -99,14 +101,24 @@ def save(name, x, peak=0.89):
 
 # ================================================================= lane =====
 def roll_loop(dur=3.0):
-    """The ball on maple: a low, grainy rumble with a faint board rhythm."""
+    """A 15 lb ball on maple: a round, woody rumble you can hear on a laptop.
+
+    Most of it sits at 120-900 Hz, where the lane boards actually speak; only a
+    little lies under 100 Hz, where small speakers have nothing to give. The
+    boards run the length of the lane, so the ball crosses no seams: the slow
+    beat is the ball itself turning over, its finger holes coming round about
+    ten times a second at full speed."""
     n = int(dur * SR)
     t = np.arange(n) / SR
-    rumble = periodic_noise(n, 35, 320, tilt=-1.6)
-    body = periodic_noise(n, 300, 1400, tilt=-1.0) * 0.18
-    hiss = periodic_noise(n, 2500, 7000, tilt=0.0) * 0.03
-    seams = 1.0 + 0.18 * np.sin(2 * np.pi * 14.0 * t)      # 42 cycles in 3 s - loops clean
-    return (rumble + body) * seams + hiss
+    deep = periodic_noise(n, 45, 130, tilt=-0.6) * 0.45
+    wood = periodic_noise(n, 120, 900, tilt=-1.5)
+    for f, g in ((183, 0.35), (312, 0.30), (497, 0.20)):      # the lane bed's own notes
+        wood = wood + g * periodic_noise(n, f * 0.93, f * 1.07, tilt=0.0)
+    skin = periodic_noise(n, 900, 3200, tilt=-1.6) * 0.16
+    turn = 2 * np.pi * 10.0 * t                              # 30 turns in 3 s - loops clean
+    beat = 1.0 + 0.09 * np.sin(turn) + 0.05 * np.sin(2 * turn + 0.8)
+    drift = 1.0 + 0.10 * np.sin(2 * np.pi * t / dur * 2 + 1.0)
+    return (deep + wood * beat + skin * beat ** 2) * drift
 
 
 def gutter_loop(dur=2.0):
@@ -127,20 +139,30 @@ def gutter_loop(dur=2.0):
 
 
 def release_thump():
+    """The ball set down on the boards: a solid wooden knock with weight under
+    it, then the first few centimetres of roll."""
     n = int(0.6 * SR)
     t = np.arange(n) / SR
-    thump = np.sin(2 * np.pi * (66 - 16 * t) * t) * np.exp(-t / 0.10)
-    thump += np.sin(2 * np.pi * 132 * t) * np.exp(-t / 0.05) * 0.5
-    knock = bandnoise(n, 150, 900) * env(n, 0.016) * 0.8
-    return fade(thump + knock, 0.0005)
+    weight = np.sin(2 * np.pi * (92 - 26 * t) * t) * np.exp(-t / 0.075) * 0.75
+    wood = modes(0.6, [172, 268, 415, 640, 1010], [0.060, 0.045, 0.030, 0.018, 0.010],
+                 [0.75, 0.85, 0.60, 0.40, 0.22], 0.02)
+    knock = bandnoise(n, 250, 2200, 2) * env(n, 0.009, 0.0004) * 1.3
+    rolling = bandnoise(n, 140, 800, 2) * np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.16) * 0.28
+    return fade(contact(weight + wood, 1.1) + knock + rolling, 0.0005, 0.08)
 
 
 def pit_thud():
+    """The ball into the cushion at the back: leather and padding, then a drop
+    on to the pit carpet. Dull, but with enough middle to be heard."""
     n = int(0.9 * SR)
     t = np.arange(n) / SR
-    x = lowpass(rng.standard_normal(n), 220) * env(n, 0.14, 0.004) * 3
-    x += np.sin(2 * np.pi * 52 * t) * np.exp(-t / 0.18) * 0.7
-    return fade(x, 0.001, 0.1)
+    x = np.sin(2 * np.pi * (78 - 18 * t) * t) * np.exp(-t / 0.12) * 0.7
+    x += bandnoise(n, 110, 620, 2) * env(n, 0.050, 0.002) * 2.4
+    x += bandnoise(n, 600, 1800, 2) * env(n, 0.018, 0.001) * 0.5
+    drop = bandnoise(n, 130, 520, 2) * env(n, 0.035, 0.001) + modes(0.9, [146, 231], [0.05, 0.035], [0.5, 0.4])
+    place(x, drop, 0.21, 0.55)
+    place(x, drop, 0.36, 0.22)
+    return fade(x, 0.001, 0.12)
 
 
 # ================================================================== pins ====
@@ -429,8 +451,17 @@ def pins_only():
         save("crash_%d" % k, crash(k))
 
 
+def lane_only():
+    """The ball's own sounds: rolling, being set down, dropping in the pit."""
+    save("roll_loop", roll_loop(), 0.8)
+    save("release", release_thump())
+    save("pit", pit_thud())
+
+
 if __name__ == "__main__" and "--pins" in sys.argv:
     pins_only()
+elif __name__ == "__main__" and "--lane" in sys.argv:
+    lane_only()
 elif __name__ == "__main__":
     print("writing", os.path.normpath(OUT))
     save("roll_loop", roll_loop(), 0.8)
